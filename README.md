@@ -3,30 +3,47 @@
 **CaptureMoments** is a full-stack photographer reservation, studio availability scheduling, and notification platform built with **Python Flask**, **Boto3**, **Amazon DynamoDB**, **Amazon SNS**, **AWS IAM**, **Amazon CloudWatch**, and a responsive HTML5 / CSS3 / JavaScript editorial frontend.
 
 It runs seamlessly in two modes:
+
 - **AWS Cloud Mode:** Persists records in Amazon DynamoDB, sends email/event alerts through Amazon SNS, emits custom metrics to Amazon CloudWatch, and authenticates securely via an attached **EC2 IAM Instance Profile** (no hardcoded credentials).
 - **Local Demo Mode:** Automatically activates when AWS credentials or tables are unavailable, persisting all studios, availability windows, bookings, reviews, users, and simulated SNS alerts in `instance/demo_data.json`.
 
 ---
 
-## 1. Problem Statement
+## 1. Application Screenshots
+
+### Homepage
+
+The homepage introduces the CaptureMoments marketplace, provides photographer search filters, and highlights platform availability.
+
+![CaptureMoments homepage](docs/screenshots/homepage.webp)
+
+### Photographer Listings
+
+The photographer directory displays photographer portfolios, locations, ratings, descriptions, hourly rates, next available slots, and booking actions.
+
+![CaptureMoments photographer listings](docs/screenshots/photographer-listings.webp)
+
+---
+
+## 2. Problem Statement
 
 Clients seeking photographers often rely on fragmented phone calls, social messages, and manual spreadsheets, leading to double-booked dates, unclear package pricing, and missed confirmations. **CaptureMoments** centralizes photographer discovery, real-time slot scheduling, reservation approvals, and automated notifications on a reliable AWS architecture.
 
 ---
 
-## 2. Key Features
+## 3. Key Features
 
 - **Curated Photographer Discovery:** Search and filter studios by specialty (`Wedding`, `Portrait`, `Fashion`, `Event`, `Product`, `Destination`), city, open shoot date, rate, and rating.
 - **Portfolio Galleries & Transparent Packages:** Lightbox image galleries, equipment details, tiered session packages with server-side price calculation, and verified client reviews.
 - **Atomic Availability & Double-Booking Prevention:** Both local demo mode and Amazon DynamoDB (`ConditionExpression`) lock time slots atomically during booking creation and reschedule workflows.
 - **Centralized Booking Lifecycle Console:** Full CRUD workflow supporting `pending`, `confirmed`, `declined`, `completed`, and `cancelled` states, live rescheduling onto open slots, detailed drawer view, search/tab filters, and formula-safe CSV export.
-- **Photographer Schedule Manager:** Publish single or multi-day consecutive slots, apply quick presets, toggle `available`/`blocked`, delete unbooked slots, and edit studio profiles.
-- **Role-Based Authentication:** Salted password hashing (`werkzeug.security`), client & photographer registration (new photographer accounts auto-provision a bookable studio profile and initial slots), plus one-click demo persona sign-in on `/auth`.
+- **Photographer Schedule Manager:** Publish single or multi-day consecutive slots, apply quick presets, toggle `available` / `blocked`, delete unbooked slots, and edit studio profiles.
+- **Role-Based Authentication:** Salted password hashing (`werkzeug.security`), client and photographer registration (new photographer accounts auto-provision a bookable studio profile and initial slots), plus one-click demo persona sign-in on `/auth`.
 - **Amazon SNS Notification Center & CloudWatch Telemetry:** Dispatches real SNS alerts (or local simulations) on booking events, supports manual test alerts, displays live API request counts, error rates, p95 latency, and DynamoDB/IAM status.
 
 ---
 
-## 3. Technology Stack
+## 4. Technology Stack
 
 | Layer | Technology |
 | --- | --- |
@@ -41,7 +58,7 @@ Clients seeking photographers often rely on fragmented phone calls, social messa
 
 ---
 
-## 4. Project Folder Structure
+## 5. Project Folder Structure
 
 ```text
 CaptureMoments/
@@ -53,6 +70,10 @@ CaptureMoments/
 ├── aws/
 │   ├── dynamodb-schema.json    # DynamoDB table schemas (PAY_PER_REQUEST)
 │   └── iam-policy.json         # Least-privilege IAM policy for EC2 instance profile
+├── docs/
+│   └── screenshots/
+│       ├── homepage.webp
+│       └── photographer-listings.webp
 ├── templates/
 │   ├── base.html               # Shared layout, navigation, mode indicator, footer
 │   ├── index.html              # Editorial homepage with search & featured roster
@@ -74,7 +95,7 @@ CaptureMoments/
 
 ---
 
-## 5. Application Architecture
+## 6. Application Architecture
 
 ```mermaid
 flowchart LR
@@ -88,7 +109,7 @@ flowchart LR
 
 ---
 
-## 6. Amazon DynamoDB Table Design
+## 7. Amazon DynamoDB Table Design
 
 All tables use `PAY_PER_REQUEST` billing for zero-maintenance scaling (see `aws/dynamodb-schema.json`).
 
@@ -106,39 +127,38 @@ All tables use `PAY_PER_REQUEST` billing for zero-maintenance scaling (see `aws/
 ```bash
 export AWS_REGION=ap-south-1
 
-aws dynamodb create-table --region $AWS_REGION \
+aws dynamodb create-table --region "$AWS_REGION" \
   --table-name CaptureMoments_Users \
   --attribute-definitions AttributeName=user_id,AttributeType=S AttributeName=email,AttributeType=S \
   --key-schema AttributeName=user_id,KeyType=HASH \
   --global-secondary-indexes '[{"IndexName":"email-index","KeySchema":[{"AttributeName":"email","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}}]' \
   --billing-mode PAY_PER_REQUEST
 
-aws dynamodb create-table --region $AWS_REGION \
+aws dynamodb create-table --region "$AWS_REGION" \
   --table-name CaptureMoments_Photographers \
   --attribute-definitions AttributeName=photographer_id,AttributeType=S \
   --key-schema AttributeName=photographer_id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST
 
-aws dynamodb create-table --region $AWS_REGION \
+aws dynamodb create-table --region "$AWS_REGION" \
   --table-name CaptureMoments_Availability \
   --attribute-definitions AttributeName=photographer_id,AttributeType=S AttributeName=slot_key,AttributeType=S \
   --key-schema AttributeName=photographer_id,KeyType=HASH AttributeName=slot_key,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST
 
-aws dynamodb create-table --region $AWS_REGION \
+aws dynamodb create-table --region "$AWS_REGION" \
   --table-name CaptureMoments_Bookings \
   --attribute-definitions AttributeName=booking_id,AttributeType=S \
   --key-schema AttributeName=booking_id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST
 
-aws dynamodb create-table --region $AWS_REGION \
+aws dynamodb create-table --region "$AWS_REGION" \
   --table-name CaptureMoments_Reviews \
   --attribute-definitions AttributeName=photographer_id,AttributeType=S AttributeName=review_id,AttributeType=S \
   --key-schema AttributeName=photographer_id,KeyType=HASH AttributeName=review_id,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST
 
-aws dynamodb create-table --region $AWS_REGION \
-  --table-name CaptureMoments_Notifications \
+aws dynamodb create-table --region "$AWS_REGION" \
   --attribute-definitions AttributeName=notification_id,AttributeType=S AttributeName=created_at,AttributeType=S \
   --key-schema AttributeName=notification_id,KeyType=HASH AttributeName=created_at,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST
@@ -146,7 +166,7 @@ aws dynamodb create-table --region $AWS_REGION \
 
 ---
 
-## 7. AWS IAM Role & Least-Privilege Policy
+## 8. AWS IAM Role & Least-Privilege Policy
 
 1. Open **IAM → Policies → Create Policy** and paste `aws/iam-policy.json` (replace `${AWS_REGION}` and `${AWS_ACCOUNT_ID}` with your actual region and account ID).
 2. Open **IAM → Roles → Create Role → AWS Service → EC2**.
@@ -157,7 +177,7 @@ aws dynamodb create-table --region $AWS_REGION \
 
 ---
 
-## 8. Amazon SNS Topic Configuration
+## 9. Amazon SNS Topic Configuration
 
 ```bash
 # 1. Create the SNS topic
@@ -171,6 +191,7 @@ aws sns subscribe --region ap-south-1 \
 ```
 
 SNS events emitted by CaptureMoments:
+
 - `BOOKING_CREATED` — notifies both client and photographer
 - `BOOKING_CONFIRMED` — notifies client of confirmed studio lock
 - `BOOKING_DECLINED` — notifies client that the slot has been reopened
@@ -181,12 +202,17 @@ SNS events emitted by CaptureMoments:
 
 ---
 
-## 9. Local Installation & Execution
+## 10. Local Installation & Execution
 
 ```bash
 # 1. Create and activate virtual environment
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+
+# Windows:
+.venv\Scripts\activate
+
+# macOS / Linux:
+source .venv/bin/activate
 
 # 2. Install dependencies
 pip install -r requirements.txt
@@ -195,9 +221,10 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Open `http://127.0.0.1:5000` in your browser.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
 
 ### Pre-Seeded Demo Accounts
+
 | Role | Email | Password |
 | --- | --- | --- |
 | Client | `aarav.mehta@example.com` | `ClientDemo@123` |
@@ -206,7 +233,7 @@ Open `http://127.0.0.1:5000` in your browser.
 
 ---
 
-## 10. Environment Variable Configuration
+## 11. Environment Variable Configuration
 
 Copy `.env.example` to `.env` for overrides (non-secret values only):
 
@@ -227,11 +254,12 @@ Copy `.env.example` to `.env` for overrides (non-secret values only):
 
 ---
 
-## 11. Amazon EC2 Deployment Steps
+## 12. Amazon EC2 Deployment Steps
 
-1. **Launch EC2:** Ubuntu 24.04 LTS (`t3.small` or `t3.micro`), enable **IMDSv2**, attach IAM role `CaptureMomentsEC2Role`.
+1. **Launch EC2:** Ubuntu 24.04 LTS (`t3.small` or `t3.micro`), enable **IMDSv2**, and attach IAM role `CaptureMomentsEC2Role`.
 2. **Security Group:** Allow inbound TCP `22` (your IP only), `80` (HTTP), and `443` (HTTPS). Keep port `5000` internal to Nginx.
 3. **Install system packages & clone repo:**
+
    ```bash
    sudo apt-get update && sudo apt-get install -y python3-venv python3-pip nginx git
    git clone <your-repo-url> /opt/capturemoments
@@ -239,7 +267,9 @@ Copy `.env.example` to `.env` for overrides (non-secret values only):
    python3 -m venv .venv
    .venv/bin/pip install -r requirements.txt
    ```
+
 4. **Configure non-secret environment file** `/etc/capturemoments.env`:
+
    ```env
    STORAGE_MODE=aws
    AWS_REGION=ap-south-1
@@ -247,7 +277,9 @@ Copy `.env.example` to `.env` for overrides (non-secret values only):
    ENABLE_CLOUDWATCH_METRICS=true
    SECRET_KEY=<generate-via-openssl-rand-hex-32>
    ```
+
 5. **Create systemd service** `/etc/systemd/system/capturemoments.service`:
+
    ```ini
    [Unit]
    Description=CaptureMoments Gunicorn Application
@@ -264,17 +296,24 @@ Copy `.env.example` to `.env` for overrides (non-secret values only):
    [Install]
    WantedBy=multi-user.target
    ```
-6. **Enable service & configure Nginx reverse proxy:**
+
+6. **Enable service and configure Nginx reverse proxy:**
+
    ```bash
    sudo systemctl daemon-reload
    sudo systemctl enable --now capturemoments
    sudo systemctl restart nginx
    ```
-7. **Verify health endpoint:** `curl http://127.0.0.1:5000/api/health`
+
+7. **Verify health endpoint:**
+
+   ```bash
+   curl http://127.0.0.1:5000/api/health
+   ```
 
 ---
 
-## 12. Testing & Verification
+## 13. Testing & Verification
 
 ```bash
 # Quick health check
@@ -288,6 +327,7 @@ curl -s http://127.0.0.1:5000/api/status
 ```
 
 End-to-end checks covered in Local Demo Mode:
+
 - Homepage, Directory, Photographer Detail, Bookings Console, Schedule Manager, SNS & Cloud Health, and Auth pages render HTTP 200 with CSS/JS/images.
 - Searching, specialty filtering, and date filtering return accurate studios.
 - Creating a booking locks the selected availability slot and writes two simulated SNS notification logs (client + photographer).
