@@ -11,18 +11,9 @@ It runs seamlessly in two modes:
 
 ## 1. Application Screenshots
 
-### Homepage
+### CaptureMoments Homepage
 
-The homepage introduces the CaptureMoments marketplace, provides photographer search filters, and highlights platform availability.
-
-![CaptureMoments homepage](docs/screenshots/homepage.webp)
-
-### Photographer Listings
-
-The photographer directory displays photographer portfolios, locations, ratings, descriptions, hourly rates, next available slots, and booking actions.
-
-![CaptureMoments photographer listings](docs/screenshots/photographer-listings.webp)
-
+![CaptureMoments Homepage](docs/screenshots/image.png)
 ---
 
 ## 2. Problem Statement
