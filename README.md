@@ -8,6 +8,8 @@ It runs seamlessly in two modes:
 - **Local Demo Mode:** Automatically activates when AWS credentials or tables are unavailable, persisting all studios, availability windows, bookings, reviews, users, and simulated SNS alerts in `instance/demo_data.json`.
 
 ---
+## App Live URL 
+https://capture-moments-six.vercel.app/
 
 ## 1. Application Screenshots
 
