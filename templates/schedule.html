@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+{% block title %}Studio Schedule &amp; Availability — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom:64px;">
+  <div class="page-header">
+    <div class="eyebrow">Availability Management</div>
+    <div class="page-header-row">
+      <div>
+        <h1>Photographer Schedule</h1>
+        <p>Publish open shoot windows, block personal dates, and prevent double bookings in DynamoDB.</p>
+      </div>
+      <div class="flex gap-2 items-center flex-wrap">
+        <select class="form-control" id="schedule-ph-select" style="min-width:240px;" aria-label="Select photographer studio"></select>
+        <button type="button" class="btn btn-outline btn-sm" id="edit-studio-btn">Edit Studio Profile</button>
+      </div>
+    </div>
+  </div>
+
+  {% if not active_user %}
+    <div class="panel-flat mb-3" style="border-color:var(--accent);background:var(--accent-soft);">
+      <strong>Read-only preview.</strong> <a href="/auth" style="text-decoration:underline;font-weight:600;">Sign in as a Photographer or Admin</a> to add, block, or remove availability slots and update studio profiles.
+    </div>
+  {% endif %}
+
+  <div class="detail-layout">
+    <div>
+      <div class="flex justify-between items-center mb-2 flex-wrap gap-2">
+        <h2 class="font-display" style="font-size:1.85rem;">Published Time Slots</h2>
+        <select class="form-control" id="slot-status-filter" style="width:auto;">
+          <option value="all">All statuses</option>
+          <option value="available">Available</option>
+          <option value="booked">Booked</option>
+          <option value="blocked">Blocked</option>
+        </select>
+      </div>
+      <div id="schedule-list">
+        <div class="loading-row">Loading studio schedule…</div>
+      </div>
+    </div>
+
+    <aside class="panel sticky-panel">
+      <div class="eyebrow">Publish Windows</div>
+      <h2 class="font-display" style="font-size:1.85rem;margin-bottom:14px;">Add Availability</h2>
+      <form id="add-slot-form">
+        <div class="form-group mb-2">
+          <label class="form-label" for="slot-date">Start Date</label>
+          <input class="form-control" type="date" id="slot-date" required>
+        </div>
+        <div class="form-grid-2 mb-2">
+          <div class="form-group">
+            <label class="form-label" for="slot-start">Start Time</label>
+            <input class="form-control" type="time" id="slot-start" value="10:00" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="slot-end">End Time</label>
+            <input class="form-control" type="time" id="slot-end" value="12:00" required>
+          </div>
+        </div>
+        <div class="form-group mb-2">
+          <label class="form-label" for="slot-repeat">Repeat for consecutive days</label>
+          <select class="form-control" id="slot-repeat">
+            <option value="1">Single day only</option>
+            <option value="3">3 consecutive days</option>
+            <option value="5">5 consecutive days</option>
+            <option value="7">Full week (7 days)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-accent btn-block mt-2" {% if not active_user or active_user.role == 'client' %}disabled{% endif %}>
+          Publish Slot(s)
+        </button>
+      </form>
+      <div class="mt-3 xs muted">
+        Quick presets:
+        <div class="flex gap-2 flex-wrap mt-1">
+          <button type="button" class="chip" data-preset="07:00-09:00">07:00–09:00</button>
+          <button type="button" class="chip" data-preset="10:00-12:00">10:00–12:00</button>
+          <button type="button" class="chip" data-preset="16:30-18:30">16:30–18:30</button>
+          <button type="button" class="chip" data-preset="19:00-21:30">19:00–21:30</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Edit Studio Profile Modal -->
+<div class="modal-backdrop" id="edit-studio-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Edit Studio Profile</h3>
+      <button type="button" class="icon-close" onclick="CM.closeModal('edit-studio-modal')" aria-label="Close">×</button>
+    </div>
+    <form id="edit-studio-form">
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="ed-studio">Studio Name</label>
+          <input class="form-control" id="ed-studio" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-city">City</label>
+          <input class="form-control" id="ed-city" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-specialty">Primary Specialty</label>
+          <select class="form-control" id="ed-specialty">
+            {% for spec in specialties %}
+              <option value="{{ spec }}">{{ spec }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-rate">Hourly Rate (INR)</label>
+          <input class="form-control" type="number" id="ed-rate" min="1000" required>
+        </div>
+      </div>
+      <div class="form-group mt-2">
+        <label class="form-label" for="ed-equipment">Equipment &amp; Format</label>
+        <input class="form-control" id="ed-equipment">
+      </div>
+      <div class="form-group mt-2">
+        <label class="form-label" for="ed-bio">Studio Bio</label>
+        <textarea class="form-control" id="ed-bio"></textarea>
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="CM.closeModal('edit-studio-modal')">Cancel</button>
+        <button type="submit" class="btn btn-accent btn-sm">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const activeUser = {{ active_user|tojson }};
+  const canEdit = Boolean(activeUser && (activeUser.role === "admin" || activeUser.role === "photographer"));
+
+  const phSelect = document.getElementById("schedule-ph-select");
+  const statusFilter = document.getElementById("slot-status-filter");
+  const listEl = document.getElementById("schedule-list");
+  const dateInput = document.getElementById("slot-date");
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  dateInput.value = tomorrow.toISOString().slice(0, 10);
+
+  let studios = [];
+
+  async function init() {
+    try {
+      const data = await CM.api("/api/photographers");
+      studios = data.photographers || [];
+      phSelect.innerHTML = studios
+        .map((p) => `<option value="${CM.escapeHtml(p.photographer_id)}">${CM.escapeHtml(p.name)} — ${CM.escapeHtml(p.studio_name)}</option>`)
+        .join("");
+      if (activeUser && activeUser.photographer_id) {
+        phSelect.value = activeUser.photographer_id;
+      }
+      await loadSlots();
+    } catch (err) {
+      listEl.innerHTML = `<div class="empty-state"><h3>Could not load schedule</h3><p>${CM.escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  async function loadSlots() {
+    const pid = phSelect.value;
+    if (!pid) return;
+    listEl.innerHTML = `<div class="loading-row">Loading time slots…</div>`;
+    try {
+      const qs = new URLSearchParams({ photographer_id: pid });
+      if (statusFilter.value !== "all") qs.set("status", statusFilter.value);
+      const data = await CM.api(`/api/availability?${qs.toString()}`);
+      const slots = data.slots || [];
+      if (!slots.length) {
+        listEl.innerHTML = `<div class="empty-state"><h3>No matching slots</h3><p class="muted">Publish a new window using the panel on the right.</p></div>`;
+        return;
+      }
+      const grouped = {};
+      slots.forEach((s) => {
+        grouped[s.date] = grouped[s.date] || [];
+        grouped[s.date].push(s);
+      });
+      listEl.innerHTML = Object.keys(grouped)
+        .sort()
+        .map(
+          (dateKey) => `
+          <div class="schedule-day-group">
+            <h3 class="schedule-day-heading">${CM.escapeHtml(CM.formatDate(dateKey))}</h3>
+            ${grouped[dateKey]
+              .map(
+                (s) => `
+              <div class="schedule-slot-row">
+                <div>
+                  <strong>${CM.escapeHtml(s.start_time)} – ${CM.escapeHtml(s.end_time)}</strong>
+                  ${s.booking_id ? `<span class="xs muted"> · Ref ${CM.escapeHtml(s.booking_id)}</span>` : ""}
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="badge badge-${CM.escapeHtml(s.status)}">${CM.escapeHtml(s.status)}</span>
+                  ${
+                    canEdit && s.status !== "booked"
+                      ? `
+                        <button type="button" class="btn btn-outline btn-sm" data-toggle="${CM.escapeHtml(s.slot_id)}" data-next="${s.status === 'available' ? 'blocked' : 'available'}">
+                          ${s.status === "available" ? "Block" : "Reopen"}
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" data-del="${CM.escapeHtml(s.slot_id)}">Remove</button>
+                      `
+                      : ""
+                  }
+                </div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `
+        )
+        .join("");
+    } catch (err) {
+      listEl.innerHTML = `<div class="empty-state"><h3>Error</h3><p>${CM.escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  phSelect.addEventListener("change", loadSlots);
+  statusFilter.addEventListener("change", loadSlots);
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const [s, e] = btn.dataset.preset.split("-");
+      document.getElementById("slot-start").value = s;
+      document.getElementById("slot-end").value = e;
+    });
+  });
+
+  document.getElementById("add-slot-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await CM.api("/api/availability", {
+        method: "POST",
+        body: JSON.stringify({
+          photographer_id: phSelect.value,
+          date: dateInput.value,
+          start_time: document.getElementById("slot-start").value,
+          end_time: document.getElementById("slot-end").value,
+          repeat_days: Number(document.getElementById("slot-repeat").value),
+        }),
+      });
+      CM.toast(res.message, "success");
+      await loadSlots();
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+
+  listEl.addEventListener("click", async (e) => {
+    const toggleBtn = e.target.closest("button[data-toggle]");
+    if (toggleBtn) {
+      try {
+        await CM.api(`/api/availability/${encodeURIComponent(toggleBtn.dataset.toggle)}`, {
+          method: "PUT",
+          body: JSON.stringify({ status: toggleBtn.dataset.next }),
+        });
+        CM.toast("Slot status updated.", "success");
+        await loadSlots();
+      } catch (err) {
+        CM.toast(err.message, "error");
+      }
+      return;
+    }
+    const delBtn = e.target.closest("button[data-del]");
+    if (delBtn) {
+      try {
+        await CM.api(`/api/availability/${encodeURIComponent(delBtn.dataset.del)}`, {
+          method: "DELETE",
+        });
+        CM.toast("Time slot removed.", "info");
+        await loadSlots();
+      } catch (err) {
+        CM.toast(err.message, "error");
+      }
+    }
+  });
+
+  // Studio Profile Editor
+  document.getElementById("edit-studio-btn").addEventListener("click", () => {
+    if (!canEdit) {
+      CM.toast("Please sign in as a Photographer or Admin to edit profiles.", "info");
+      return;
+    }
+    const studio = studios.find((s) => s.photographer_id === phSelect.value);
+    if (!studio) return;
+    document.getElementById("ed-studio").value = studio.studio_name;
+    document.getElementById("ed-city").value = studio.city;
+    document.getElementById("ed-specialty").value = studio.specialty;
+    document.getElementById("ed-rate").value = studio.hourly_rate;
+    document.getElementById("ed-equipment").value = studio.equipment;
+    document.getElementById("ed-bio").value = studio.bio;
+    CM.openModal("edit-studio-modal");
+  });
+
+  document.getElementById("edit-studio-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await CM.api(`/api/photographers/${encodeURIComponent(phSelect.value)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          studio_name: document.getElementById("ed-studio").value.trim(),
+          city: document.getElementById("ed-city").value.trim(),
+          specialty: document.getElementById("ed-specialty").value,
+          hourly_rate: Number(document.getElementById("ed-rate").value),
+          equipment: document.getElementById("ed-equipment").value.trim(),
+          bio: document.getElementById("ed-bio").value.trim(),
+        }),
+      });
+      CM.closeModal("edit-studio-modal");
+      CM.toast("Studio profile updated successfully.", "success");
+      await init();
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+
+  init();
+});
+</script>
+{% endblock %}

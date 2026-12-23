@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Sign In or Create Account — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="auth-layout">
+    <div class="auth-visual">
+      <img src="{{ url_for('static', filename='images/photographer_fashion.jpg') }}" alt="Editorial photography showcase on CaptureMoments">
+      <div class="auth-visual-overlay">
+        <div class="eyebrow" style="color:#f0b89e;">CaptureMoments Access</div>
+        <h2>One studio workspace for clients, photographers &amp; operations.</h2>
+        <p class="small" style="margin:8px 0 0;opacity:0.9;">
+          Manage reservations, publish availability windows, and stay notified through Amazon SNS.
+        </p>
+      </div>
+    </div>
+
+    <div class="panel" style="display:flex;flex-direction:column;justify-content:center;">
+      <div class="tab-bar" id="auth-tabs">
+        <button type="button" class="tab-btn active" data-tab="login">Sign In</button>
+        <button type="button" class="tab-btn" data-tab="register">Create Account</button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form id="login-form">
+        <div class="form-group mb-2">
+          <label class="form-label" for="login-email">Email Address</label>
+          <input class="form-control" type="email" id="login-email" required placeholder="you@example.com">
+        </div>
+        <div class="form-group mb-2">
+          <label class="form-label" for="login-password">Password</label>
+          <input class="form-control" type="password" id="login-password" required placeholder="Enter password">
+        </div>
+        <button type="submit" class="btn btn-accent btn-block mt-2" id="login-submit-btn">Sign In</button>
+
+        <div class="demo-cred-box">
+          <div class="xs muted" style="font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">Quick Demo Accounts (One-Click Fill)</div>
+          <div class="demo-cred-grid">
+            <button type="button" class="btn btn-outline btn-sm" data-demo-email="aarav.mehta@example.com" data-demo-pass="ClientDemo@123">Client</button>
+            <button type="button" class="btn btn-outline btn-sm" data-demo-email="ananya@capturemoments.studio" data-demo-pass="StudioDemo@123">Photographer</button>
+            <button type="button" class="btn btn-outline btn-sm" data-demo-email="admin@capturemoments.studio" data-demo-pass="AdminDemo@123">Admin</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="hidden">
+        <div class="form-grid-2 mb-2">
+          <div class="form-group">
+            <label class="form-label" for="reg-name">Full Name</label>
+            <input class="form-control" id="reg-name" required placeholder="Full name">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-role">Account Type</label>
+            <select class="form-control" id="reg-role">
+              <option value="client">Client (Book photographers)</option>
+              <option value="photographer">Photographer (List studio)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2 mb-2">
+          <div class="form-group">
+            <label class="form-label" for="reg-email">Email Address</label>
+            <input class="form-control" type="email" id="reg-email" required placeholder="you@example.com">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-phone">Phone</label>
+            <input class="form-control" id="reg-phone" placeholder="+91 98xxx xxxxx">
+          </div>
+        </div>
+        <div class="form-grid-2 mb-2">
+          <div class="form-group">
+            <label class="form-label" for="reg-city">City</label>
+            <input class="form-control" id="reg-city" value="Mumbai" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-password">Password (min 6 chars)</label>
+            <input class="form-control" type="password" id="reg-password" minlength="6" required>
+          </div>
+        </div>
+
+        <div id="photographer-extra" class="hidden mb-2" style="padding:14px;background:var(--bg-canvas);border-radius:var(--radius-sm);border:1px solid var(--border-hairline);">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="reg-studio">Studio Name</label>
+              <input class="form-control" id="reg-studio" placeholder="e.g. Daylight Collective">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-specialty">Specialty</label>
+              <select class="form-control" id="reg-specialty">
+                {% for spec in specialties %}
+                  <option value="{{ spec }}">{{ spec }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-group mt-2">
+            <label class="form-label" for="reg-rate">Hourly Rate (INR)</label>
+            <input class="form-control" type="number" id="reg-rate" value="7500" min="1500">
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-accent btn-block mt-2" id="reg-submit-btn">Create Account</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const loginForm = document.getElementById("login-form");
+  const regForm = document.getElementById("register-form");
+  const tabs = document.querySelectorAll("#auth-tabs .tab-btn");
+  const roleSelect = document.getElementById("reg-role");
+  const phExtra = document.getElementById("photographer-extra");
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      if (tab.dataset.tab === "login") {
+        loginForm.classList.remove("hidden");
+        regForm.classList.add("hidden");
+      } else {
+        loginForm.classList.add("hidden");
+        regForm.classList.remove("hidden");
+      }
+    });
+  });
+
+  roleSelect.addEventListener("change", () => {
+    phExtra.classList.toggle("hidden", roleSelect.value !== "photographer");
+  });
+
+  document.querySelectorAll("[data-demo-email]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("login-email").value = btn.dataset.demoEmail;
+      document.getElementById("login-password").value = btn.dataset.demoPass;
+      CM.toast("Demo credentials filled. Click Sign In to continue.", "info");
+    });
+  });
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await CM.api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: document.getElementById("login-email").value.trim(),
+          password: document.getElementById("login-password").value,
+        }),
+      });
+      CM.toast(res.message, "success");
+      const dest = res.user.role === "photographer" ? "/schedule" : "/bookings";
+      setTimeout(() => { window.location.href = dest; }, 450);
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+
+  regForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await CM.api("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("reg-name").value.trim(),
+          role: roleSelect.value,
+          email: document.getElementById("reg-email").value.trim(),
+          phone: document.getElementById("reg-phone").value.trim(),
+          city: document.getElementById("reg-city").value.trim(),
+          password: document.getElementById("reg-password").value,
+          studio_name: document.getElementById("reg-studio").value.trim(),
+          specialty: document.getElementById("reg-specialty").value,
+          hourly_rate: Number(document.getElementById("reg-rate").value || 7500),
+        }),
+      });
+      CM.toast(res.message, "success");
+      const dest = res.user.role === "photographer" ? "/schedule" : "/photographers";
+      setTimeout(() => { window.location.href = dest; }, 500);
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+});
+</script>
+{% endblock %}

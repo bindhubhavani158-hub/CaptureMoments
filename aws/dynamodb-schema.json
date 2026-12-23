@@ -1,0 +1,68 @@
+{
+  "tables": [
+    {
+      "TableName": "CaptureMoments_Users",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [{ "AttributeName": "user_id", "KeyType": "HASH" }],
+      "AttributeDefinitions": [
+        { "AttributeName": "user_id", "AttributeType": "S" },
+        { "AttributeName": "email", "AttributeType": "S" }
+      ],
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "email-index",
+          "KeySchema": [{ "AttributeName": "email", "KeyType": "HASH" }],
+          "Projection": { "ProjectionType": "ALL" }
+        }
+      ]
+    },
+    {
+      "TableName": "CaptureMoments_Photographers",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [{ "AttributeName": "photographer_id", "KeyType": "HASH" }],
+      "AttributeDefinitions": [{ "AttributeName": "photographer_id", "AttributeType": "S" }]
+    },
+    {
+      "TableName": "CaptureMoments_Availability",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [
+        { "AttributeName": "photographer_id", "KeyType": "HASH" },
+        { "AttributeName": "slot_key", "KeyType": "RANGE" }
+      ],
+      "AttributeDefinitions": [
+        { "AttributeName": "photographer_id", "AttributeType": "S" },
+        { "AttributeName": "slot_key", "AttributeType": "S" }
+      ]
+    },
+    {
+      "TableName": "CaptureMoments_Bookings",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [{ "AttributeName": "booking_id", "KeyType": "HASH" }],
+      "AttributeDefinitions": [{ "AttributeName": "booking_id", "AttributeType": "S" }]
+    },
+    {
+      "TableName": "CaptureMoments_Reviews",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [
+        { "AttributeName": "photographer_id", "KeyType": "HASH" },
+        { "AttributeName": "review_id", "KeyType": "RANGE" }
+      ],
+      "AttributeDefinitions": [
+        { "AttributeName": "photographer_id", "AttributeType": "S" },
+        { "AttributeName": "review_id", "AttributeType": "S" }
+      ]
+    },
+    {
+      "TableName": "CaptureMoments_Notifications",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [
+        { "AttributeName": "notification_id", "KeyType": "HASH" },
+        { "AttributeName": "created_at", "KeyType": "RANGE" }
+      ],
+      "AttributeDefinitions": [
+        { "AttributeName": "notification_id", "AttributeType": "S" },
+        { "AttributeName": "created_at", "AttributeType": "S" }
+      ]
+    }
+  ]
+}

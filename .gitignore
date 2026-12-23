@@ -1,0 +1,29 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environment & local secrets
+.env
+.env.local
+.env.*
+!.env.example
+
+# Local demo runtime state (keep seed template if desired)
+instance/*.tmp
+instance/*.lock
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor settings
+.vscode/
+.idea/

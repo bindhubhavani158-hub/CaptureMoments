@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% block title %}Studio Profile &amp; Booking — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:36px 0 64px;">
+  <a href="/photographers" class="btn btn-ghost btn-sm mb-2">← Back to Photographers</a>
+
+  <div id="detail-root" data-photographer-id="{{ photographer_id }}">
+    <div class="loading-row">Loading studio portfolio and live availability…</div>
+  </div>
+</div>
+
+<!-- Portfolio Lightbox Modal -->
+<div class="modal-backdrop" id="lightbox-modal">
+  <div class="modal-card" style="max-width:860px;padding:16px;background:var(--bg-ink);">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+      <button type="button" class="icon-close" style="color:#fff;border-color:rgba(255,255,255,0.3);" onclick="CM.closeModal('lightbox-modal')" aria-label="Close lightbox">×</button>
+    </div>
+    <img id="lightbox-img" class="lightbox-img" src="" alt="Portfolio preview">
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.getElementById("detail-root");
+  const photographerId = root.dataset.photographerId;
+  const activeUser = {{ active_user|tojson }};
+
+  let studio = null;
+  let slots = [];
+  let reviews = [];
+  let selectedPackage = null;
+  let selectedSlotId = "";
+
+  async function loadDetail() {
+    try {
+      const data = await CM.api(`/api/photographers/${encodeURIComponent(photographerId)}`);
+      studio = data.photographer;
+      slots = data.availability || [];
+      reviews = data.reviews || [];
+      if (studio.packages && studio.packages.length) {
+        selectedPackage = studio.packages[0];
+      }
+      render();
+    } catch (err) {
+      root.innerHTML = `<div class="empty-state"><h3>Studio unavailable</h3><p>${CM.escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  function render() {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const upcomingSlots = slots.filter((s) => s.date >= todayStr);
+    const openSlots = upcomingSlots.filter((s) => s.status === "available");
+    const portfolio = studio.portfolio_images && studio.portfolio_images.length
+      ? studio.portfolio_images
+      : [studio.cover_image];
+
+    const packagesHtml = (studio.packages || []).map((pkg, idx) => `
+      <div class="package-option ${selectedPackage && selectedPackage.name === pkg.name ? 'selected' : ''}" data-pkg-idx="${idx}">
+        <div class="package-option-top">
+          <span>${CM.escapeHtml(pkg.name)}</span>
+          <span>${CM.formatCurrency(pkg.price)}</span>
+        </div>
+        <div class="package-option-meta">${pkg.duration_hours} hrs · ${CM.escapeHtml(pkg.deliverables)}</div>
+      </div>
+    `).join("");
+
+    const slotsHtml = upcomingSlots.length
+      ? upcomingSlots.slice(0, 18).map((s) => {
+          const disabled = s.status !== "available";
+          const isSelected = selectedSlotId === s.slot_id;
+          return `
+            <button type="button" class="slot-btn ${isSelected ? 'selected' : ''}" data-slot-id="${CM.escapeHtml(s.slot_id)}" ${disabled ? 'disabled' : ''}>
+              <strong>${CM.escapeHtml(CM.formatDate(s.date).replace(/,\s\d{4}$/, ''))}</strong>
+              <span>${CM.escapeHtml(s.start_time)}–${CM.escapeHtml(s.end_time)} · ${CM.escapeHtml(s.status)}</span>
+            </button>
+          `;
+        }).join("")
+      : `<div class="muted small">No upcoming schedule slots published yet.</div>`;
+
+    const reviewsHtml = reviews.length
+      ? reviews.map((r) => `
+          <div class="review-item">
+            <div class="flex justify-between items-center">
+              <strong>${CM.escapeHtml(r.author_name)}</strong>
+              <span class="rating-text"><span class="star">★</span> ${Number(r.rating).toFixed(1)} · <span class="muted xs">${CM.escapeHtml(r.created_at)}</span></span>
+            </div>
+            <p class="muted small mt-1" style="margin-bottom:0;">${CM.escapeHtml(r.comment)}</p>
+          </div>
+        `).join("")
+      : `<p class="muted small">Be the first client to review ${CM.escapeHtml(studio.name)}.</p>`;
+
+    const estTotal = selectedPackage ? selectedPackage.price : studio.hourly_rate * 2;
+    const estDeposit = Math.round(estTotal * 0.3);
+
+    root.innerHTML = `
+      <div class="detail-layout">
+        <div>
+          <div class="gallery-main" id="gallery-main-trigger">
+            <img id="gallery-hero-img" src="${CM.escapeHtml(portfolio[0])}" alt="${CM.escapeHtml(studio.studio_name)} portfolio">
+          </div>
+          <div class="gallery-thumbs">
+            ${portfolio.map((img, i) => `
+              <div class="gallery-thumb ${i === 0 ? 'active' : ''}" data-img="${CM.escapeHtml(img)}">
+                <img src="${CM.escapeHtml(img)}" alt="Portfolio sample ${i + 1}">
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="mt-4">
+            <div class="eyebrow">${CM.escapeHtml(studio.specialty)} · ${CM.escapeHtml(studio.city)}</div>
+            <h1 class="font-display" style="font-size:clamp(2.2rem,4vw,3.1rem);margin-top:4px;">${CM.escapeHtml(studio.name)}</h1>
+            <div class="flex items-center gap-3 flex-wrap mt-1 muted small">
+              <span>${CM.escapeHtml(studio.studio_name)}</span>
+              <span class="rating-text"><span class="star">★</span> ${Number(studio.rating).toFixed(1)} (${studio.review_count} reviews)</span>
+              <span>${studio.experience_years} yrs experience</span>
+              <span>${studio.completed_shoots} completed shoots</span>
+            </div>
+            <p class="mt-2" style="max-width:680px;">${CM.escapeHtml(studio.bio)}</p>
+
+            <div class="panel-flat mt-3">
+              <div class="form-grid-2">
+                <div>
+                  <div class="eyebrow">Equipment &amp; Format</div>
+                  <div class="small mt-1">${CM.escapeHtml(studio.equipment)}</div>
+                </div>
+                <div>
+                  <div class="eyebrow">Response Time</div>
+                  <div class="small mt-1">${CM.escapeHtml(studio.response_time)} · Verified Studio</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-flat mt-4">
+            <div class="flex justify-between items-center mb-2">
+              <h2 class="font-display" style="font-size:1.85rem;">Client Reviews</h2>
+              <span class="small muted">${reviews.length} verified</span>
+            </div>
+            ${reviewsHtml}
+
+            <form id="review-form" class="mt-3" style="padding-top:20px;border-top:1px solid var(--border-hairline);">
+              <h3 style="font-size:1rem;margin-bottom:12px;">Leave a review</h3>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="rev-author">Your Name</label>
+                  <input class="form-control" id="rev-author" required value="${activeUser ? CM.escapeHtml(activeUser.name) : ''}" placeholder="Full name">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="rev-rating">Rating</label>
+                  <select class="form-control" id="rev-rating">
+                    <option value="5">5 — Exceptional</option>
+                    <option value="4.5">4.5 — Wonderful</option>
+                    <option value="4">4 — Great</option>
+                    <option value="3.5">3.5 — Good</option>
+                    <option value="3">3 — Satisfactory</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group mt-2">
+                <label class="form-label" for="rev-comment">Your Experience</label>
+                <textarea class="form-control" id="rev-comment" required placeholder="Share how the session went, lighting quality, and turnaround…"></textarea>
+              </div>
+              <button type="submit" class="btn btn-outline btn-sm mt-2">Post Review</button>
+            </form>
+          </div>
+        </div>
+
+        <aside class="panel sticky-panel">
+          <div class="flex justify-between items-baseline mb-2">
+            <div>
+              <div class="eyebrow">Instant Reservation</div>
+              <h2 class="font-display" style="font-size:1.85rem;">Book this studio</h2>
+            </div>
+            <div class="slot-hint">${openSlots.length} open</div>
+          </div>
+
+          <form id="booking-form">
+            <div class="form-group mb-2">
+              <label class="form-label">1. Select Package</label>
+              <div class="package-list" id="package-list">${packagesHtml}</div>
+            </div>
+
+            <div class="form-group mb-2 mt-3">
+              <label class="form-label">2. Choose Available Time Slot</label>
+              <div class="slot-grid" id="slot-grid">${slotsHtml}</div>
+            </div>
+
+            <div class="form-grid-2 mt-3">
+              <div class="form-group">
+                <label class="form-label" for="bk-name">Full Name</label>
+                <input class="form-control" id="bk-name" required value="${activeUser ? CM.escapeHtml(activeUser.name) : ''}" placeholder="Your name">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="bk-phone">Phone</label>
+                <input class="form-control" id="bk-phone" value="${activeUser ? CM.escapeHtml(activeUser.phone || '') : ''}" placeholder="+91 98xxx xxxxx">
+              </div>
+            </div>
+            <div class="form-group mt-2">
+              <label class="form-label" for="bk-email">Email (for SNS alerts)</label>
+              <input class="form-control" type="email" id="bk-email" required value="${activeUser ? CM.escapeHtml(activeUser.email) : ''}" placeholder="you@example.com">
+            </div>
+            <div class="form-group mt-2">
+              <label class="form-label" for="bk-location">Event Venue / Shoot Location</label>
+              <input class="form-control" id="bk-location" required placeholder="Studio address, villa, or landmark">
+            </div>
+            <div class="form-group mt-2">
+              <label class="form-label" for="bk-notes">Creative Brief / Notes</label>
+              <textarea class="form-control" id="bk-notes" placeholder="Mood, number of guests, wardrobe ideas, or deliverables…"></textarea>
+            </div>
+
+            <div class="mt-3" style="padding:14px;background:var(--bg-canvas);border-radius:var(--radius-sm);border:1px solid var(--border-hairline);">
+              <div class="flex justify-between small">
+                <span class="muted">Selected Package</span>
+                <strong id="summary-total">${CM.formatCurrency(estTotal)}</strong>
+              </div>
+              <div class="flex justify-between xs mt-1">
+                <span class="muted">30% booking deposit estimate</span>
+                <span id="summary-deposit">${CM.formatCurrency(estDeposit)}</span>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-accent btn-block mt-3" id="submit-booking-btn">Request Reservation</button>
+            <p class="xs muted mt-1" style="text-align:center;margin-bottom:0;">
+              Confirmation dispatched immediately via Amazon SNS (or local simulation).
+            </p>
+          </form>
+        </aside>
+      </div>
+    `;
+
+    // Gallery thumbs & lightbox
+    const heroImg = document.getElementById("gallery-hero-img");
+    document.querySelectorAll(".gallery-thumb").forEach((thumb) => {
+      thumb.addEventListener("click", () => {
+        document.querySelectorAll(".gallery-thumb").forEach((t) => t.classList.remove("active"));
+        thumb.classList.add("active");
+        heroImg.src = thumb.dataset.img;
+      });
+    });
+    document.getElementById("gallery-main-trigger").addEventListener("click", () => {
+      document.getElementById("lightbox-img").src = heroImg.src;
+      CM.openModal("lightbox-modal");
+    });
+
+    // Package selector
+    document.querySelectorAll(".package-option").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        document.querySelectorAll(".package-option").forEach((o) => o.classList.remove("selected"));
+        opt.classList.add("selected");
+        selectedPackage = studio.packages[Number(opt.dataset.pkgIdx)];
+        document.getElementById("summary-total").textContent = CM.formatCurrency(selectedPackage.price);
+        document.getElementById("summary-deposit").textContent = CM.formatCurrency(Math.round(selectedPackage.price * 0.3));
+      });
+    });
+
+    // Slot selector
+    document.querySelectorAll(".slot-btn:not(:disabled)").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".slot-btn").forEach((b) => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        selectedSlotId = btn.dataset.slotId;
+      });
+    });
+
+    // Booking submission
+    document.getElementById("booking-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedSlotId) {
+        CM.toast("Please choose an available time slot first.", "error");
+        return;
+      }
+      const btn = document.getElementById("submit-booking-btn");
+      btn.disabled = true;
+      btn.textContent = "Reserving slot…";
+      try {
+        const res = await CM.api("/api/bookings", {
+          method: "POST",
+          body: JSON.stringify({
+            photographer_id: studio.photographer_id,
+            slot_id: selectedSlotId,
+            package_name: selectedPackage ? selectedPackage.name : "",
+            event_type: studio.specialty,
+            client_name: document.getElementById("bk-name").value.trim(),
+            client_email: document.getElementById("bk-email").value.trim(),
+            client_phone: document.getElementById("bk-phone").value.trim(),
+            location: document.getElementById("bk-location").value.trim(),
+            notes: document.getElementById("bk-notes").value.trim(),
+          }),
+        });
+        CM.toast(`Booked! Ref: ${res.booking.booking_id}. SNS alert sent.`, "success");
+        selectedSlotId = "";
+        setTimeout(() => {
+          window.location.href = "/bookings";
+        }, 900);
+      } catch (err) {
+        CM.toast(err.message, "error");
+        btn.disabled = false;
+        btn.textContent = "Request Reservation";
+      }
+    });
+
+    // Review submission
+    document.getElementById("review-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await CM.api("/api/reviews", {
+          method: "POST",
+          body: JSON.stringify({
+            photographer_id: studio.photographer_id,
+            author_name: document.getElementById("rev-author").value.trim(),
+            rating: Number(document.getElementById("rev-rating").value),
+            comment: document.getElementById("rev-comment").value.trim(),
+          }),
+        });
+        CM.toast("Thank you! Your review has been published.", "success");
+        await loadDetail();
+      } catch (err) {
+        CM.toast(err.message, "error");
+      }
+    });
+  }
+
+  loadDetail();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}CaptureMoments — Curated Photographer Booking Platform{% endblock %}</title>
+  <meta name="description" content="{% block description %}Discover, check real-time availability, and reserve curated photographers for weddings, portraits, fashion, events, and commercial shoots on CaptureMoments.{% endblock %}">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f7f4ef' stroke='%231c1917' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23b55635'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="/" class="brand" id="nav-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>CaptureMoments</span>
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Home</a>
+        <a href="/photographers" class="nav-link {% if request.path.startswith('/photographer') %}active{% endif %}">Photographers</a>
+        <a href="/bookings" class="nav-link {% if request.path == '/bookings' %}active{% endif %}">Bookings</a>
+        <a href="/schedule" class="nav-link {% if request.path == '/schedule' %}active{% endif %}">Schedule</a>
+        <a href="/notifications" class="nav-link {% if request.path == '/notifications' %}active{% endif %}">SNS &amp; Cloud</a>
+      </nav>
+
+      <div class="nav-actions">
+        <span class="mode-indicator {% if storage_mode == 'aws' %}aws{% endif %}" title="Active persistence & notification mode">
+          {% if storage_mode == 'aws' %}AWS Live{% else %}Local Demo{% endif %}
+        </span>
+        {% if active_user %}
+          <div class="user-chip">
+            <span class="user-avatar">{{ active_user.name[0]|upper }}</span>
+            <span>{{ active_user.name.split(' ')[0] }} · {{ active_user.role|capitalize }}</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="nav-logout-btn">Sign Out</button>
+        {% else %}
+          <a href="/auth" class="btn btn-primary btn-sm" id="nav-signin-btn">Sign In</a>
+        {% endif %}
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation menu">
+          ☰
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand">CaptureMoments</div>
+          <p class="small" style="max-width:340px;color:#b8afa4;margin:0;">
+            Cloud-based photographer reservation and availability scheduling platform powered by Python Flask, Amazon DynamoDB, SNS, IAM, and CloudWatch.
+          </p>
+        </div>
+        <div>
+          <div class="footer-heading">Discover</div>
+          <ul class="footer-links">
+            <li><a href="/photographers">All Photographers</a></li>
+            <li><a href="/photographers?specialty=Wedding">Wedding Studios</a></li>
+            <li><a href="/photographers?specialty=Portrait">Portrait Sessions</a></li>
+            <li><a href="/photographers?specialty=Fashion">Fashion Editorial</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="footer-heading">Workspace</div>
+          <ul class="footer-links">
+            <li><a href="/bookings">Manage Bookings</a></li>
+            <li><a href="/schedule">Availability Schedule</a></li>
+            <li><a href="/notifications">SNS Notification Log</a></li>
+            <li><a href="/auth">Client &amp; Studio Sign In</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="footer-heading">Cloud Stack</div>
+          <ul class="footer-links" style="color:#b8afa4;">
+            <li>Amazon EC2 · Flask + Gunicorn</li>
+            <li>Amazon DynamoDB · 6 Tables</li>
+            <li>Amazon SNS · Event Alerts</li>
+            <li>AWS IAM &amp; CloudWatch</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 CaptureMoments. Centralized photographer booking &amp; scheduling.</span>
+        <span>Active Mode: {% if storage_mode == 'aws' %}Amazon DynamoDB &amp; SNS{% else %}Local Persistent Demo Store{% endif %}</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

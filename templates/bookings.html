@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block title %}Bookings Management — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom:64px;">
+  <div class="page-header">
+    <div class="eyebrow">Centralized Reservations</div>
+    <div class="page-header-row">
+      <div>
+        <h1>Bookings Console</h1>
+        <p>Track incoming requests, confirm reservations, reschedule time slots, and trigger instant SNS notifications.</p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <a href="/api/bookings/export" class="btn btn-outline btn-sm">Export CSV</a>
+        <a href="/photographers" class="btn btn-accent btn-sm">+ New Booking</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-grid" id="booking-kpis">
+    <div class="kpi-card"><div class="label">Total Bookings</div><div class="value" id="kpi-total">—</div><div class="sub">All recorded reservations</div></div>
+    <div class="kpi-card"><div class="label">Pending Action</div><div class="value" id="kpi-pending">—</div><div class="sub">Awaiting studio confirmation</div></div>
+    <div class="kpi-card"><div class="label">Confirmed</div><div class="value" id="kpi-confirmed">—</div><div class="sub">Slots locked on calendar</div></div>
+    <div class="kpi-card"><div class="label">Confirmed Value</div><div class="value" id="kpi-revenue">—</div><div class="sub">Confirmed &amp; completed shoots</div></div>
+  </div>
+
+  <div class="flex justify-between items-center gap-3 flex-wrap mb-2">
+    <div class="tab-bar" id="status-tabs" style="margin-bottom:0;border-bottom:none;">
+      <button type="button" class="tab-btn active" data-status="all">All</button>
+      <button type="button" class="tab-btn" data-status="pending">Pending</button>
+      <button type="button" class="tab-btn" data-status="confirmed">Confirmed</button>
+      <button type="button" class="tab-btn" data-status="completed">Completed</button>
+      <button type="button" class="tab-btn" data-status="cancelled">Cancelled</button>
+      <button type="button" class="tab-btn" data-status="declined">Declined</button>
+    </div>
+    <input class="form-control" id="booking-search" placeholder="Search booking ID, client, venue…" style="max-width:290px;">
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Ref</th>
+          <th>Client</th>
+          <th>Photographer &amp; Package</th>
+          <th>Date &amp; Window</th>
+          <th>Total</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="bookings-tbody">
+        <tr><td colspan="7" class="loading-row">Loading bookings…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Reschedule Modal -->
+<div class="modal-backdrop" id="reschedule-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Reschedule Session</h3>
+      <button type="button" class="icon-close" onclick="CM.closeModal('reschedule-modal')" aria-label="Close">×</button>
+    </div>
+    <p class="muted small" id="reschedule-summary"></p>
+    <div class="form-group mt-2">
+      <label class="form-label" for="reschedule-slot-select">Select New Available Slot</label>
+      <select class="form-control" id="reschedule-slot-select"></select>
+    </div>
+    <div class="form-group mt-2">
+      <label class="form-label" for="reschedule-location">Venue / Location</label>
+      <input class="form-control" id="reschedule-location">
+    </div>
+    <div class="form-group mt-2">
+      <label class="form-label" for="reschedule-notes">Notes</label>
+      <textarea class="form-control" id="reschedule-notes"></textarea>
+    </div>
+    <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="CM.closeModal('reschedule-modal')">Cancel</button>
+      <button type="button" class="btn btn-accent btn-sm" id="reschedule-save-btn">Save &amp; Notify via SNS</button>
+    </div>
+  </div>
+</div>
+
+<!-- Booking Detail Modal -->
+<div class="modal-backdrop" id="detail-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Reservation Details</h3>
+      <button type="button" class="icon-close" onclick="CM.closeModal('detail-modal')" aria-label="Close">×</button>
+    </div>
+    <div id="booking-detail-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const tbody = document.getElementById("bookings-tbody");
+  const searchEl = document.getElementById("booking-search");
+  const tabs = document.querySelectorAll("#status-tabs .tab-btn");
+
+  let activeStatus = "all";
+  let currentBookings = [];
+  let editingBooking = null;
+
+  async function loadBookings() {
+    const qs = new URLSearchParams();
+    if (activeStatus !== "all") qs.set("status", activeStatus);
+    if (searchEl.value.trim()) qs.set("q", searchEl.value.trim());
+
+    try {
+      const [allData, filteredData] = await Promise.all([
+        CM.api("/api/bookings"),
+        CM.api(`/api/bookings?${qs.toString()}`),
+      ]);
+      const all = allData.bookings || [];
+      document.getElementById("kpi-total").textContent = all.length;
+      document.getElementById("kpi-pending").textContent = all.filter((b) => b.status === "pending").length;
+      document.getElementById("kpi-confirmed").textContent = all.filter((b) => b.status === "confirmed").length;
+      const rev = all
+        .filter((b) => b.status === "confirmed" || b.status === "completed")
+        .reduce((acc, b) => acc + Number(b.total_amount || 0), 0);
+      document.getElementById("kpi-revenue").textContent = CM.formatCurrency(rev);
+
+      currentBookings = filteredData.bookings || [];
+      renderTable();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" class="loading-row" style="color:var(--rose);">${CM.escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function renderTable() {
+    if (!currentBookings.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="loading-row">No bookings found for this filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = currentBookings
+      .map((b) => {
+        const actions = [];
+        actions.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="view" data-id="${CM.escapeHtml(b.booking_id)}">Details</button>`);
+        if (b.status === "pending") {
+          actions.push(`<button type="button" class="btn btn-sage btn-sm" data-act="status" data-next="confirmed" data-id="${CM.escapeHtml(b.booking_id)}">Confirm</button>`);
+          actions.push(`<button type="button" class="btn btn-danger btn-sm" data-act="status" data-next="declined" data-id="${CM.escapeHtml(b.booking_id)}">Decline</button>`);
+        }
+        if (b.status === "confirmed") {
+          actions.push(`<button type="button" class="btn btn-outline btn-sm" data-act="reschedule" data-id="${CM.escapeHtml(b.booking_id)}">Reschedule</button>`);
+          actions.push(`<button type="button" class="btn btn-sage btn-sm" data-act="status" data-next="completed" data-id="${CM.escapeHtml(b.booking_id)}">Complete</button>`);
+        }
+        if (b.status === "pending" || b.status === "confirmed") {
+          actions.push(`<button type="button" class="btn btn-danger btn-sm" data-act="status" data-next="cancelled" data-id="${CM.escapeHtml(b.booking_id)}">Cancel</button>`);
+        }
+        return `
+          <tr>
+            <td><strong>${CM.escapeHtml(b.booking_id)}</strong><div class="xs muted">${CM.escapeHtml(b.event_type)}</div></td>
+            <td><strong>${CM.escapeHtml(b.client_name)}</strong><div class="xs muted">${CM.escapeHtml(b.client_email)}</div></td>
+            <td><strong>${CM.escapeHtml(b.photographer_name)}</strong><div class="xs muted">${CM.escapeHtml(b.package_name)}</div></td>
+            <td>${CM.escapeHtml(CM.formatDate(b.event_date))}<div class="xs muted">${CM.escapeHtml(b.start_time)}–${CM.escapeHtml(b.end_time)}</div></td>
+            <td><strong>${CM.formatCurrency(b.total_amount)}</strong><div class="xs muted">Dep: ${CM.formatCurrency(b.deposit_amount)}</div></td>
+            <td><span class="badge badge-${CM.escapeHtml(b.status)}">${CM.escapeHtml(b.status)}</span></td>
+            <td><div class="table-actions">${actions.join("")}</div></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  tbody.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const act = btn.dataset.act;
+    const bk = currentBookings.find((b) => b.booking_id === id);
+    if (!bk) return;
+
+    if (act === "view") {
+      document.getElementById("booking-detail-body").innerHTML = `
+        <div class="form-grid-2 small">
+          <div><div class="xs muted">Booking ID</div><strong>${CM.escapeHtml(bk.booking_id)}</strong></div>
+          <div><div class="xs muted">Status</div><span class="badge badge-${CM.escapeHtml(bk.status)}">${CM.escapeHtml(bk.status)}</span></div>
+          <div><div class="xs muted">Client</div><strong>${CM.escapeHtml(bk.client_name)}</strong><div class="xs muted">${CM.escapeHtml(bk.client_email)} · ${CM.escapeHtml(bk.client_phone || "—")}</div></div>
+          <div><div class="xs muted">Photographer</div><strong>${CM.escapeHtml(bk.photographer_name)}</strong><div class="xs muted">${CM.escapeHtml(bk.studio_name)}</div></div>
+          <div><div class="xs muted">Date &amp; Time</div>${CM.escapeHtml(CM.formatDate(bk.event_date))} · ${CM.escapeHtml(bk.start_time)}–${CM.escapeHtml(bk.end_time)}</div>
+          <div><div class="xs muted">Package &amp; Total</div>${CM.escapeHtml(bk.package_name)} · <strong>${CM.formatCurrency(bk.total_amount)}</strong></div>
+        </div>
+        <div class="mt-2 small"><div class="xs muted">Location</div>${CM.escapeHtml(bk.location)}</div>
+        <div class="mt-2 small"><div class="xs muted">Creative Brief / Notes</div>${CM.escapeHtml(bk.notes || "No additional notes provided.")}</div>
+        <div class="mt-3 flex gap-2" style="justify-content:flex-end;">
+          <a href="/photographer/${encodeURIComponent(bk.photographer_id)}" class="btn btn-outline btn-sm">View Studio</a>
+          <a href="/notifications" class="btn btn-primary btn-sm">View SNS Alerts</a>
+        </div>
+      `;
+      CM.openModal("detail-modal");
+      return;
+    }
+
+    if (act === "status") {
+      const next = btn.dataset.next;
+      btn.disabled = true;
+      try {
+        await CM.api(`/api/bookings/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ status: next }),
+        });
+        CM.toast(`Booking ${id} marked ${next}. Notification dispatched.`, "success");
+        await loadBookings();
+      } catch (err) {
+        CM.toast(err.message, "error");
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    if (act === "reschedule") {
+      editingBooking = bk;
+      document.getElementById("reschedule-summary").textContent =
+        `${bk.booking_id} · ${bk.photographer_name} (currently ${bk.event_date} at ${bk.start_time})`;
+      document.getElementById("reschedule-location").value = bk.location || "";
+      document.getElementById("reschedule-notes").value = bk.notes || "";
+      const selectEl = document.getElementById("reschedule-slot-select");
+      selectEl.innerHTML = `<option value="">Keep current slot (${bk.event_date} ${bk.start_time})</option>`;
+      try {
+        const slotData = await CM.api(`/api/availability?photographer_id=${encodeURIComponent(bk.photographer_id)}&status=available`);
+        (slotData.slots || []).forEach((s) => {
+          const opt = document.createElement("option");
+          opt.value = s.slot_id;
+          opt.textContent = `${CM.formatDate(s.date)} · ${s.start_time}–${s.end_time}`;
+          selectEl.appendChild(opt);
+        });
+      } catch (_err) {}
+      CM.openModal("reschedule-modal");
+    }
+  });
+
+  document.getElementById("reschedule-save-btn").addEventListener("click", async () => {
+    if (!editingBooking) return;
+    try {
+      await CM.api(`/api/bookings/${encodeURIComponent(editingBooking.booking_id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          new_slot_id: document.getElementById("reschedule-slot-select").value,
+          location: document.getElementById("reschedule-location").value.trim(),
+          notes: document.getElementById("reschedule-notes").value.trim(),
+        }),
+      });
+      CM.closeModal("reschedule-modal");
+      CM.toast("Booking rescheduled and both parties notified via SNS.", "success");
+      await loadBookings();
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+
+  tabs.forEach((t) => {
+    t.addEventListener("click", () => {
+      tabs.forEach((b) => b.classList.remove("active"));
+      t.classList.add("active");
+      activeStatus = t.dataset.status;
+      loadBookings();
+    });
+  });
+
+  let debounce;
+  searchEl.addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(loadBookings, 250);
+  });
+
+  loadBookings();
+});
+</script>
+{% endblock %}

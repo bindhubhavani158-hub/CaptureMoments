@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}CaptureMoments — Book Curated Photographers Effortlessly{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <div class="eyebrow">Curated Photography Marketplace</div>
+      <h1 class="hero-title">Stories framed in <em>natural light</em>, booked in minutes.</h1>
+      <p class="hero-lead">
+        Browse verified wedding, portrait, fashion, event, and commercial studios. View real-time availability slots, reserve packages online, and receive instant Amazon SNS booking alerts.
+      </p>
+
+      <form class="hero-search" id="hero-search-form" action="/photographers" method="get">
+        <select class="form-control" name="specialty" id="hero-specialty" aria-label="Photography specialty">
+          <option value="all">All specialties</option>
+          {% for spec in specialties %}
+            <option value="{{ spec }}">{{ spec }}</option>
+          {% endfor %}
+        </select>
+        <input class="form-control" type="text" name="city" id="hero-city" placeholder="City (e.g. Mumbai)">
+        <input class="form-control" type="date" name="date" id="hero-date" aria-label="Preferred date">
+        <button type="submit" class="btn btn-accent" id="hero-search-btn">Explore</button>
+      </form>
+
+      <div class="hero-meta" id="hero-stats">
+        <div class="hero-stat">
+          <strong id="stat-studios">—</strong>
+          <span>Verified Studios</span>
+        </div>
+        <div class="hero-stat">
+          <strong id="stat-slots">—</strong>
+          <span>Open Time Slots</span>
+        </div>
+        <div class="hero-stat">
+          <strong id="stat-bookings">—</strong>
+          <span>Managed Bookings</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-media">
+      <div class="hero-image-frame">
+        <img src="{{ url_for('static', filename='images/hero_studio.jpg') }}" alt="Photographer capturing a joyful couple in a sunlit courtyard on CaptureMoments">
+      </div>
+      <div class="hero-caption-card">
+        <strong>Real-time Slot Locking</strong>
+        <span>Every reservation updates DynamoDB availability instantly to prevent double bookings.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Featured Roster</div>
+        <h2>Photographers ready to book</h2>
+      </div>
+      <div class="chip-row" id="home-specialty-chips">
+        <button type="button" class="chip active" data-specialty="all">All</button>
+        {% for spec in specialties %}
+          <button type="button" class="chip" data-specialty="{{ spec }}">{{ spec }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="photographer-grid" id="home-photographer-grid">
+      <div class="loading-row" style="grid-column:1/-1;">Loading curated photographers…</div>
+    </div>
+
+    <div class="mt-4" style="text-align:center;">
+      <a href="/photographers" class="btn btn-outline">Browse Complete Directory →</a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Simple Workflow</div>
+        <h2>From discovery to confirmed call sheet</h2>
+      </div>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num">01</div>
+        <h3>Filter by craft &amp; open date</h3>
+        <p>Compare verified portfolios, hourly rates, transparent deliverables, and live upcoming shoot windows by city or specialty.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">02</div>
+        <h3>Lock your package &amp; time slot</h3>
+        <p>Reserve an open window with atomic slot locking backed by Amazon DynamoDB, guaranteeing zero overlapping studio reservations.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">03</div>
+        <h3>Stay informed automatically</h3>
+        <p>Clients and photographers receive immediate booking requests, confirmations, reschedules, and completion alerts via Amazon SNS.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="container editorial-split">
+    <div class="editorial-split-media">
+      <img src="{{ url_for('static', filename='images/photographer_event.jpg') }}" alt="Candlelit evening gala dinner photographed with CaptureMoments">
+    </div>
+    <div>
+      <div class="eyebrow">Built for Studios &amp; Clients</div>
+      <h2 class="font-display" style="font-size:clamp(2rem,3.4vw,2.75rem);margin-top:8px;">Centralized scheduling with cloud reliability.</h2>
+      <p class="muted mt-2">
+        Whether you are a client planning an intimate celebration or a photographer balancing weekend bookings across studios, CaptureMoments keeps availability schedules, booking approvals, client reviews, and AWS SNS alerts in one calm workspace.
+      </p>
+      <div class="flex gap-2 mt-3 flex-wrap">
+        <a href="/bookings" class="btn btn-primary">Open Booking Console</a>
+        <a href="/schedule" class="btn btn-outline">Manage Studio Schedule</a>
+        <a href="/notifications" class="btn btn-ghost">Inspect SNS &amp; Cloud Health →</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const grid = document.getElementById("home-photographer-grid");
+  const chips = document.querySelectorAll("#home-specialty-chips .chip");
+
+  async function loadPhotographers(specialty = "all") {
+    grid.innerHTML = `<div class="loading-row" style="grid-column:1/-1;">Loading photographers…</div>`;
+    try {
+      const qs = specialty && specialty !== "all" ? `?specialty=${encodeURIComponent(specialty)}` : "";
+      const data = await CM.api(`/api/photographers${qs}`);
+      if (!data.photographers.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>No studios in this category yet</h3><p class="muted">Try viewing all specialties or explore the full directory.</p></div>`;
+        return;
+      }
+      grid.innerHTML = data.photographers.map(CM.renderStudioCard).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>Could not load photographers</h3><p class="muted">${CM.escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  async function loadStats() {
+    try {
+      const data = await CM.api("/api/status");
+      document.getElementById("stat-studios").textContent = data.metrics.photographers;
+      document.getElementById("stat-slots").textContent = data.metrics.available_slots;
+      document.getElementById("stat-bookings").textContent = data.metrics.bookings_total;
+    } catch (_err) {}
+  }
+
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      chips.forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      loadPhotographers(chip.dataset.specialty);
+    });
+  });
+
+  loadPhotographers();
+  loadStats();
+});
+</script>
+{% endblock %}

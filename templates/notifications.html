@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}SNS Notifications &amp; Cloud Monitoring — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom:64px;">
+  <div class="page-header">
+    <div class="eyebrow">AWS Integration &amp; Observability</div>
+    <div class="page-header-row">
+      <div>
+        <h1>Notifications &amp; Cloud Health</h1>
+        <p>Inspect Amazon SNS booking notifications, DynamoDB table configuration, IAM security posture, and live CloudWatch-style API metrics.</p>
+      </div>
+      <button type="button" class="btn btn-accent btn-sm" onclick="CM.openModal('test-sns-modal')">Send Test SNS Alert</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="label">Runtime Mode</div>
+      <div class="value" id="cw-mode" style="font-size:1.55rem;padding-top:6px;">—</div>
+      <div class="sub" id="cw-region">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">API Requests</div>
+      <div class="value" id="cw-requests">—</div>
+      <div class="sub" id="cw-error-rate">Error rate: —</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Avg Latency</div>
+      <div class="value" id="cw-latency">—</div>
+      <div class="sub" id="cw-p95">p95: —</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">SNS Alerts</div>
+      <div class="value" id="cw-notifs">—</div>
+      <div class="sub" id="cw-sns-state">—</div>
+    </div>
+  </div>
+
+  <div class="panel-flat mb-3">
+    <div class="flex justify-between items-center flex-wrap gap-2 mb-2">
+      <div>
+        <div class="eyebrow">Amazon DynamoDB &amp; IAM</div>
+        <h2 class="font-display" style="font-size:1.75rem;">Configured Cloud Resources</h2>
+      </div>
+      <span class="badge badge-confirmed" id="iam-badge">IAM Instance Profile Chain</span>
+    </div>
+    <p class="small muted mb-2" id="aws-detail-text">Checking backend connection status…</p>
+    <div class="aws-grid" id="dynamodb-table-grid"></div>
+  </div>
+
+  <div class="flex justify-between items-center flex-wrap gap-2 mb-2 mt-4">
+    <h2 class="font-display" style="font-size:1.85rem;">Amazon SNS Dispatch Log</h2>
+    <select class="form-control" id="notif-event-filter" style="width:auto;">
+      <option value="ALL">All events</option>
+      <option value="BOOKING_CREATED">BOOKING_CREATED</option>
+      <option value="BOOKING_CONFIRMED">BOOKING_CONFIRMED</option>
+      <option value="BOOKING_RESCHEDULED">BOOKING_RESCHEDULED</option>
+      <option value="BOOKING_CANCELLED">BOOKING_CANCELLED</option>
+      <option value="BOOKING_DECLINED">BOOKING_DECLINED</option>
+      <option value="BOOKING_COMPLETED">BOOKING_COMPLETED</option>
+      <option value="SYSTEM_TEST">SYSTEM_TEST</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Event Type</th>
+          <th>Recipient</th>
+          <th>Subject &amp; Message</th>
+          <th>Channel</th>
+          <th>Status</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody id="notif-tbody">
+        <tr><td colspan="6" class="loading-row">Loading notification history…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel-flat mt-4">
+    <div class="eyebrow">CloudWatch Telemetry Feed</div>
+    <h2 class="font-display" style="font-size:1.75rem;margin-bottom:14px;">Recent API Requests</h2>
+    <div class="table-wrap" style="border:none;">
+      <table class="data-table" style="min-width:560px;">
+        <thead>
+          <tr><th>Method</th><th>Endpoint</th><th>HTTP Status</th><th>Latency</th><th>Timestamp</th></tr>
+        </thead>
+        <tbody id="telemetry-tbody">
+          <tr><td colspan="5" class="loading-row">Loading metrics…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Test SNS Modal -->
+<div class="modal-backdrop" id="test-sns-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Send Test SNS Notification</h3>
+      <button type="button" class="icon-close" onclick="CM.closeModal('test-sns-modal')" aria-label="Close">×</button>
+    </div>
+    <form id="test-sns-form">
+      <div class="form-group mb-2">
+        <label class="form-label" for="sns-recipient">Recipient Email</label>
+        <input class="form-control" type="email" id="sns-recipient" value="admin@capturemoments.studio" required>
+      </div>
+      <div class="form-group mb-2">
+        <label class="form-label" for="sns-subject">Subject</label>
+        <input class="form-control" id="sns-subject" value="CaptureMoments SNS Connectivity Check" required>
+      </div>
+      <div class="form-group mb-2">
+        <label class="form-label" for="sns-message">Message Body</label>
+        <textarea class="form-control" id="sns-message" required>Test booking notification dispatched from the CaptureMoments cloud monitoring console.</textarea>
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="CM.closeModal('test-sns-modal')">Cancel</button>
+        <button type="submit" class="btn btn-accent btn-sm">Dispatch Notification</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const filterEl = document.getElementById("notif-event-filter");
+
+  async function loadStatus() {
+    try {
+      const data = await CM.api("/api/status");
+      document.getElementById("cw-mode").textContent = data.mode_label;
+      document.getElementById("cw-region").textContent = `Region: ${data.aws_region}`;
+      document.getElementById("cw-requests").textContent = data.cloudwatch.api_requests;
+      document.getElementById("cw-error-rate").textContent = `Error rate: ${data.cloudwatch.error_rate_pct}%`;
+      document.getElementById("cw-latency").textContent = `${data.cloudwatch.avg_latency_ms} ms`;
+      document.getElementById("cw-p95").textContent = `p95: ${data.cloudwatch.p95_latency_ms} ms`;
+      document.getElementById("cw-notifs").textContent = data.metrics.notifications_sent;
+      document.getElementById("cw-sns-state").textContent = data.sns_topic_configured ? "SNS Topic Active" : "Local Simulation";
+      document.getElementById("aws-detail-text").textContent = data.aws_detail;
+
+      const grid = document.getElementById("dynamodb-table-grid");
+      grid.innerHTML = Object.entries(data.dynamodb_tables || {})
+        .map(
+          ([key, name]) => `
+          <div class="aws-item">
+            <strong>${CM.escapeHtml(key.charAt(0).toUpperCase() + key.slice(1))} Table</strong>
+            <code>${CM.escapeHtml(name)}</code>
+          </div>
+        `
+        )
+        .join("");
+
+      const tBody = document.getElementById("telemetry-tbody");
+      const events = data.cloudwatch.recent_requests || [];
+      tBody.innerHTML = events.length
+        ? events
+            .map(
+              (ev) => `
+            <tr>
+              <td><strong>${CM.escapeHtml(ev.method)}</strong></td>
+              <td><code>${CM.escapeHtml(ev.path)}</code></td>
+              <td><span class="badge ${ev.status >= 400 ? 'badge-failed' : 'badge-confirmed'}">${ev.status}</span></td>
+              <td>${ev.latency_ms} ms</td>
+              <td class="xs muted">${CM.escapeHtml(CM.formatTimestamp(ev.timestamp))}</td>
+            </tr>
+          `
+            )
+            .join("")
+        : `<tr><td colspan="5" class="loading-row">Interact with the app to see live telemetry events.</td></tr>`;
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  }
+
+  async function loadNotifications() {
+    const ev = filterEl.value;
+    const qs = ev && ev !== "ALL" ? `?event_type=${encodeURIComponent(ev)}` : "";
+    try {
+      const data = await CM.api(`/api/notifications${qs}`);
+      const tbody = document.getElementById("notif-tbody");
+      const list = data.notifications || [];
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="loading-row">No notifications match this filter.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list
+        .map(
+          (n) => `
+          <tr>
+            <td><strong>${CM.escapeHtml(n.event_type)}</strong>${n.booking_id ? `<div class="xs muted">Ref: ${CM.escapeHtml(n.booking_id)}</div>` : ""}</td>
+            <td>${CM.escapeHtml(n.recipient)}<div class="xs muted">${CM.escapeHtml(n.recipient_role)}</div></td>
+            <td><strong>${CM.escapeHtml(n.subject)}</strong><div class="xs muted" style="max-width:340px;">${CM.escapeHtml(n.message)}</div></td>
+            <td><span class="xs">${CM.escapeHtml(n.channel)}</span><div class="xs muted">${CM.escapeHtml(n.sns_message_id)}</div></td>
+            <td><span class="badge badge-${CM.escapeHtml(n.status)}">${CM.escapeHtml(n.status)}</span></td>
+            <td class="xs muted">${CM.escapeHtml(CM.formatTimestamp(n.created_at))}</td>
+          </tr>
+        `
+        )
+        .join("");
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  }
+
+  document.getElementById("test-sns-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await CM.api("/api/notifications/test", {
+        method: "POST",
+        body: JSON.stringify({
+          recipient: document.getElementById("sns-recipient").value.trim(),
+          subject: document.getElementById("sns-subject").value.trim(),
+          message: document.getElementById("sns-message").value.trim(),
+        }),
+      });
+      CM.closeModal("test-sns-modal");
+      CM.toast(res.message, "success");
+      await Promise.all([loadNotifications(), loadStatus()]);
+    } catch (err) {
+      CM.toast(err.message, "error");
+    }
+  });
+
+  filterEl.addEventListener("change", loadNotifications);
+  loadStatus();
+  loadNotifications();
+});
+</script>
+{% endblock %}

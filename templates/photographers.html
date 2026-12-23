@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Photographers Directory — CaptureMoments{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div class="eyebrow">Directory</div>
+    <div class="page-header-row">
+      <div>
+        <h1>Find your photographer</h1>
+        <p>Filter our curated roster by specialty, city, open shoot date, budget, or client rating.</p>
+      </div>
+      <div class="small muted" id="directory-count">Loading studios…</div>
+    </div>
+  </div>
+
+  {% if missing_message %}
+    <div class="panel-flat mb-3" style="border-color:var(--rose);background:var(--rose-soft);color:var(--rose);">
+      {{ missing_message }}
+    </div>
+  {% endif %}
+
+  <form class="filter-bar" id="directory-filter-form">
+    <div class="form-group">
+      <label class="form-label" for="dir-q">Search</label>
+      <input class="form-control" type="text" id="dir-q" placeholder="Name, studio, or style">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="dir-specialty">Specialty</label>
+      <select class="form-control" id="dir-specialty">
+        <option value="all">All specialties</option>
+        {% for spec in specialties %}
+          <option value="{{ spec }}">{{ spec }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="dir-city">City</label>
+      <select class="form-control" id="dir-city">
+        <option value="all">All cities</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="dir-date">Available on</label>
+      <input class="form-control" type="date" id="dir-date">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="dir-sort">Sort by</label>
+      <select class="form-control" id="dir-sort">
+        <option value="featured">Featured &amp; Rated</option>
+        <option value="price_asc">Rate: Low to High</option>
+        <option value="price_desc">Rate: High to Low</option>
+        <option value="availability">Most Open Slots</option>
+      </select>
+    </div>
+    <button type="button" class="btn btn-outline" id="dir-reset-btn">Reset</button>
+  </form>
+
+  <div class="photographer-grid mb-3" id="directory-grid">
+    <div class="loading-row" style="grid-column:1/-1;">Loading studios…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const qEl = document.getElementById("dir-q");
+  const specEl = document.getElementById("dir-specialty");
+  const cityEl = document.getElementById("dir-city");
+  const dateEl = document.getElementById("dir-date");
+  const sortEl = document.getElementById("dir-sort");
+  const resetBtn = document.getElementById("dir-reset-btn");
+  const grid = document.getElementById("directory-grid");
+  const countEl = document.getElementById("directory-count");
+
+  let citiesPopulated = false;
+  let pendingCity = params.get("city") || "";
+
+  if (params.get("specialty")) specEl.value = params.get("specialty");
+  if (params.get("date")) dateEl.value = params.get("date");
+  if (params.get("q")) qEl.value = params.get("q");
+
+  async function fetchDirectory() {
+    const query = new URLSearchParams();
+    if (qEl.value.trim()) query.set("q", qEl.value.trim());
+    if (specEl.value && specEl.value !== "all") query.set("specialty", specEl.value);
+    const cityVal = cityEl.value !== "all" ? cityEl.value : pendingCity;
+    if (cityVal) query.set("city", cityVal);
+    if (dateEl.value) query.set("date", dateEl.value);
+    if (sortEl.value) query.set("sort", sortEl.value);
+
+    grid.innerHTML = `<div class="loading-row" style="grid-column:1/-1;">Updating results…</div>`;
+    try {
+      const data = await CM.api(`/api/photographers?${query.toString()}`);
+      if (!citiesPopulated && Array.isArray(data.cities)) {
+        data.cities.forEach((city) => {
+          const opt = document.createElement("option");
+          opt.value = city;
+          opt.textContent = city;
+          cityEl.appendChild(opt);
+        });
+        if (pendingCity) {
+          const match = [...cityEl.options].find(
+            (o) => o.value.toLowerCase() === pendingCity.toLowerCase()
+          );
+          if (match) cityEl.value = match.value;
+          else qEl.value = qEl.value || pendingCity;
+          pendingCity = "";
+        }
+        citiesPopulated = true;
+      }
+      countEl.textContent = `${data.count} studio${data.count === 1 ? "" : "s"} found`;
+      if (!data.photographers.length) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1;">
+            <h3>No photographers match those filters</h3>
+            <p class="muted">Try clearing your date or city filter to see all available studios.</p>
+          </div>`;
+        return;
+      }
+      grid.innerHTML = data.photographers.map(CM.renderStudioCard).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>Failed to load directory</h3><p>${CM.escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  let debounce;
+  qEl.addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(fetchDirectory, 250);
+  });
+  [specEl, cityEl, dateEl, sortEl].forEach((el) => el.addEventListener("change", fetchDirectory));
+  resetBtn.addEventListener("click", () => {
+    qEl.value = "";
+    specEl.value = "all";
+    cityEl.value = "all";
+    dateEl.value = "";
+    sortEl.value = "featured";
+    window.history.replaceState({}, "", "/photographers");
+    fetchDirectory();
+  });
+
+  fetchDirectory();
+});
+</script>
+{% endblock %}
